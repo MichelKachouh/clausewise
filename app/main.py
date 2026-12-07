@@ -34,7 +34,10 @@ class AskResponse(BaseModel):
 
 @lru_cache
 def get_llm() -> LLMClient:
-    return LLMClient(api_key=settings.gemini_api_key, model=settings.gemini_model)
+    try:
+        return LLMClient(api_key=settings.gemini_api_key, model=settings.gemini_model)
+    except ValueError as exc:  # e.g. GEMINI_API_KEY missing: show it in the UI
+        raise HTTPException(status_code=500, detail=str(exc))
 
 
 STATIC_DIR = Path(__file__).parent / "static"
