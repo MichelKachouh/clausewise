@@ -4,13 +4,16 @@ Step 1 is the simplest possible baseline: send the WHOLE document plus the
 question to the model. It's slow and expensive on long contracts - on purpose.
 This is "version 1" that every later optimisation gets measured against.
 """
+import io
 import logging
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
+from pypdf import PdfReader
 
 from app.config import settings
 from app.llm import LLMClient
@@ -51,6 +54,40 @@ def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024  # 20 MB
+
+
+@app.post("/extract")
+async def extract(request: Request):
+    """Turn an uploaded PDF (raw bytes in the body) into plain text.
+
+    Text PDFs only: a scanned PDF is just pictures and has no text to read.
+    """
+    declared = int(request.headers.get("content-length") or 0)
+    if declared > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="File too large (limit 20 MB).")
+    data = await request.body()
+    if not data or len(data) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=400, detail="Empty or too large file.")
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise HTTPException(status_code=400, detail="This PDF is password-protected.")
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Could not read this file as a PDF.")
+    # NFKC turns Arabic "presentation form" glyphs that PDFs use back into normal letters.
+    text = unicodedata.normalize("NFKC", text).strip()
+    if not text:
+        raise HTTPException(
+            status_code=422,
+            detail="No text found in this PDF. It may be a scan (pictures of pages).",
+        )
+    return {"text": text, "pages": len(reader.pages)}
 
 
 @app.post("/ask", response_model=AskResponse)

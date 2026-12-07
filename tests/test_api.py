@@ -1,4 +1,7 @@
 """Tests use a fake model, so they run instantly, offline and for free."""
+import io
+from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from app.llm import LLMResult
@@ -48,6 +51,31 @@ def test_model_failure_returns_json_error():
         app.dependency_overrides[get_llm] = lambda: FakeLLM()
     assert r.status_code == 502
     assert "404 model not found" in r.json()["detail"]
+
+
+def test_extract_pdf_returns_text():
+    pdf = (Path(__file__).parent.parent / "sample-contract.pdf").read_bytes()
+    r = client.post("/extract", content=pdf, headers={"Content-Type": "application/pdf"})
+    assert r.status_code == 200
+    text = r.json()["text"]
+    assert "USD 650" in text
+    assert "الإيجار" in text  # Arabic comes back as normal letters, not PDF glyph forms
+
+
+def test_extract_rejects_non_pdf():
+    r = client.post("/extract", content=b"this is not a pdf")
+    assert r.status_code == 400
+
+
+def test_extract_blank_pdf_says_no_text():
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    r = client.post("/extract", content=buf.getvalue())
+    assert r.status_code == 422
 
 
 def test_home_page_served():
