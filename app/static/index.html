@@ -47,6 +47,15 @@
   }
   button:hover { filter: brightness(1.08); }
   button:disabled { opacity: .55; cursor: wait; }
+  .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+  .head label { margin: 0; }
+  button.secondary {
+    padding: 6px 14px; font-size: 14px; background: transparent;
+    color: var(--accent); border: 1px solid var(--accent);
+  }
+  .card.dragging { border-color: var(--accent); border-style: dashed; background: var(--answer-bg); }
+  #fileinfo { margin-top: 6px; font-size: 13px; color: var(--muted); min-height: 20px; }
+  #fileinfo.error { color: var(--error); }
   #result { margin-top: 20px; display: none; }
   #answer {
     padding: 16px; border-radius: 10px; background: var(--answer-bg);
@@ -61,9 +70,14 @@
   <h1>Clausewise</h1>
   <p class="sub">Ask questions about a contract, in Arabic or English.</p>
 
-  <div class="card">
-    <label for="doc">Contract text</label>
-    <textarea id="doc" dir="auto" placeholder="Paste the contract here..."></textarea>
+  <div class="card" id="card">
+    <div class="head">
+      <label for="doc">Contract text</label>
+      <button class="secondary" id="choose" type="button">Choose file…</button>
+      <input type="file" id="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden>
+    </div>
+    <textarea id="doc" dir="auto" placeholder="Paste the contract here, or drag a PDF / .txt file onto this window..."></textarea>
+    <div id="fileinfo"></div>
 
     <label for="q">Question</label>
     <div class="row">
@@ -118,6 +132,55 @@ async function ask() {
     go.disabled = false; go.textContent = "Ask";
   }
 }
+
+// ---- Load a file: drag & drop anywhere on the window, or the Choose button ----
+const card = document.getElementById("card");
+const fileinfo = document.getElementById("fileinfo");
+const fileInput = document.getElementById("file");
+
+function info(text, isError) {
+  fileinfo.textContent = text;
+  fileinfo.className = isError ? "error" : "";
+}
+
+async function loadFile(file) {
+  const name = file.name.toLowerCase();
+  try {
+    let text;
+    if (name.endsWith(".pdf") || file.type === "application/pdf") {
+      info("Reading " + file.name + "...");
+      const r = await fetch("/extract", {
+        method: "POST", headers: { "Content-Type": "application/pdf" }, body: file
+      });
+      const raw = await r.text();
+      let data;
+      try { data = JSON.parse(raw); } catch { throw new Error(`Server error ${r.status}`); }
+      if (!r.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Could not read the PDF");
+      text = data.text;
+    } else if (name.endsWith(".txt") || name.endsWith(".md") || file.type.startsWith("text/")) {
+      text = await file.text();
+    } else {
+      throw new Error("Only PDF and .txt files are supported.");
+    }
+    document.getElementById("doc").value = text;
+    info(`Loaded ${file.name} — ${text.length.toLocaleString()} characters. Now type a question.`);
+  } catch (e) {
+    info("Could not load " + file.name + ": " + e.message, true);
+  }
+}
+
+// preventDefault on the WHOLE window, otherwise the browser opens the dropped file
+// in place of the app.
+window.addEventListener("dragover", e => { e.preventDefault(); card.classList.add("dragging"); });
+window.addEventListener("dragleave", e => { if (!e.relatedTarget) card.classList.remove("dragging"); });
+window.addEventListener("drop", e => {
+  e.preventDefault();
+  card.classList.remove("dragging");
+  const f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+document.getElementById("choose").onclick = () => fileInput.click();
+fileInput.onchange = () => { if (fileInput.files[0]) loadFile(fileInput.files[0]); fileInput.value = ""; };
 
 go.onclick = ask;
 document.getElementById("q").addEventListener("keydown", e => { if (e.key === "Enter") ask(); });
