@@ -48,7 +48,9 @@ def main():
             time.sleep(0.1)
 
     webview.create_window("Clausewise", url, width=1000, height=860, min_size=(700, 600))
-    webview.start()
+    # Packaged .exe: data files are unpacked under sys._MEIPASS. From source: next to this file.
+    icon = Path(getattr(sys, "_MEIPASS", base_dir)) / "assets" / "icon.ico"
+    webview.start(icon=str(icon))
     server.should_exit = True
 
 

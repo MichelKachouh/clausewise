@@ -3,6 +3,7 @@
 python -m PyInstaller --noconfirm --windowed --name Clausewise `
   --icon assets/icon.ico `
   --add-data "app/static;app/static" `
+  --add-data "assets/icon.ico;assets" `
   --collect-submodules uvicorn `
   --collect-all google.genai `
   desktop.py
