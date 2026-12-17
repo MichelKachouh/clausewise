@@ -47,3 +47,11 @@ def test_stale_job_times_out():
 def test_status_reflects_polling():
     client.get("/research/next", headers=AUTH)
     assert client.get("/research/status").json() == {"connected": True}
+
+
+def test_long_poll_waits_then_returns_nothing():
+    import time
+    start = time.time()
+    assert client.get("/research/next?wait=1", headers=AUTH).status_code == 204
+    assert time.time() - start >= 1
+    assert client.get("/research/status").json() == {"connected": True}
