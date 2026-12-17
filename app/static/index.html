@@ -130,6 +130,12 @@
   .quote { margin: 0 0 6px; padding: 0; font-size: 14px; line-height: 1.6; color: var(--muted); font-style: italic; }
   .src { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
   .src a { color: var(--accent); font-weight: 600; text-underline-offset: 3px; display: inline-flex; align-items: center; gap: 5px; }
+  .steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
+  .steps li { display: flex; align-items: center; gap: 9px; animation: enter .2s var(--ease); }
+  .steps svg { color: var(--accent); }
+  .steps .now::before { content: ""; width: 8px; height: 8px; margin: 4px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; flex: none; }
+  details.log { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  details.log summary { cursor: pointer; width: max-content; }
   .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
 
   @media (max-width: 860px) {
@@ -187,6 +193,7 @@
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const ICON_OUT = '<svg viewBox="0 0 16 16"><path d="M6.5 3.5H4a1 1 0 0 0-1 1V12a1 1 0 0 0 1 1h7.5a1 1 0 0 0 1-1V9.5M9 3h4v4M13 3 7.5 8.5"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></svg>';
 const ICON_SEARCH = '<svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>';
 
 async function api(path, opts) {
@@ -299,9 +306,21 @@ function track(id, block, query, question, box) {
   const body = el("div"); block.append(head, body);
   const paint = job => {
     body.replaceChildren();
+    const stepList = (running) => {
+      const ul = el("ul", "steps");
+      (job.steps || []).forEach((t, i) => {
+        const li = el("li"); const last = running && i === job.steps.length - 1;
+        if (last) li.className = "now"; else li.innerHTML = ICON_CHECK;
+        li.append(t); ul.append(li);
+      });
+      return ul;
+    };
     if (job.status === "queued" || job.status === "researching") {
-      const sk = el("div", "skeleton"); sk.append(el("i"), el("i"), el("i"));
-      body.append(el("p", "note", job.status === "queued" ? "Waiting for ChatbotAi to pick this up…" : "Searching and reading sources…"), sk);
+      if (job.steps?.length) body.append(stepList(true));
+      else {
+        const sk = el("div", "skeleton"); sk.append(el("i"), el("i"), el("i"));
+        body.append(el("p", "note", job.status === "queued" ? "Waiting for ChatbotAi to pick this up…" : "Starting…"), sk);
+      }
     } else if (job.status === "failed") {
       body.append(el("p", "rerror", job.error));
       const retry = el("button", "quiet"); retry.type = "button"; retry.textContent = "Edit query and retry";
@@ -320,13 +339,14 @@ function track(id, block, query, question, box) {
         if (f.excerpt) { const q = el("blockquote", "quote", f.excerpt); q.dir = "auto"; item.append(q); }
         item.append(src); body.append(item);
       });
+      if (job.steps?.length) { const d = el("details", "log"); d.append(el("summary", null, "How this was found")); d.append(stepList(false)); body.append(d); }
       body.append(el("p", "note", "Check each source before relying on it. These are not legal advice."));
     }
   };
   (async function poll() {
     try {
       const job = await api("/research/" + id); paint(job);
-      if (job.status === "queued" || job.status === "researching") setTimeout(poll, 2000);
+      if (job.status === "queued" || job.status === "researching") setTimeout(poll, 1000);
     } catch (err) { paint({ status: "failed", error: err.message }); }
   })();
 }
