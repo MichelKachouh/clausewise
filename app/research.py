@@ -26,6 +26,7 @@ last_poll = 0.0
 class NewJob(BaseModel):
     # The lawyer-approved query only. Never the contract text.
     query: str = Field(..., min_length=3, max_length=500)
+    show: bool = False  # open a visible Chrome window so the lawyer can watch the search
 
 
 class Finding(BaseModel):
@@ -69,7 +70,7 @@ def status():
 
 @router.post("")
 def create(req: NewJob):
-    job = {"id": uuid.uuid4().hex, "query": req.query.strip(), "status": "queued",
+    job = {"id": uuid.uuid4().hex, "query": req.query.strip(), "show": req.show, "status": "queued",
            "findings": [], "steps": [], "error": "", "created": time.time()}
     jobs[job["id"]] = job
     return job
