@@ -133,7 +133,8 @@
   .steps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 7px; font-size: 13px; color: var(--muted); }
   .steps li { display: flex; align-items: center; gap: 9px; animation: enter .2s var(--ease); }
   .steps svg { color: var(--accent); }
-  .steps .now::before { content: ""; width: 8px; height: 8px; margin: 4px; border-radius: 50%; background: var(--accent); animation: pulse 1s ease-in-out infinite; flex: none; }
+  .steps .now { color: var(--ink); }
+  .steps .now::before { content: ""; width: 10px; height: 10px; margin: 3px; border-radius: 50%; border: 2px solid var(--accent); flex: none; }
   details.log { margin-top: 10px; font-size: 13px; color: var(--muted); }
   details.log summary { cursor: pointer; width: max-content; }
   .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
