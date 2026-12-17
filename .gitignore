@@ -9,3 +9,4 @@ build/
 dist/
 *.spec
 .impeccable/config.local.json
+.impeccable/shots/
