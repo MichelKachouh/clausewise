@@ -58,7 +58,9 @@ def pairing():
 
 @router.get("/status")
 def status():
-    return {"connected": time.time() - last_poll < CONNECTED_WINDOW_S}
+    # a busy extension can't poll, so a job in progress also counts as connected
+    busy = any(_expire(j)["status"] == "researching" for j in jobs.values())
+    return {"connected": busy or time.time() - last_poll < CONNECTED_WINDOW_S}
 
 
 @router.post("")
