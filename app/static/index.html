@@ -137,6 +137,8 @@
   .steps .now::before { content: ""; width: 10px; height: 10px; margin: 3px; border-radius: 50%; border: 2px solid var(--accent); flex: none; }
   details.log { margin-top: 10px; font-size: 13px; color: var(--muted); }
   details.log summary { cursor: pointer; width: max-content; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
   .note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
 
   @media (max-width: 860px) {
@@ -287,13 +289,15 @@ function researchForm(question, box) {
   go.disabled = !connected;
   row.append(input, go);
   const hint = el("p", "note rhint", "Not connected. Open the ChatbotAi panel and paste the link from the top right."); hint.hidden = connected;
-  f.append(label, row, hint);
+  const showBox = el("label", "check"); const showIn = el("input"); showIn.type = "checkbox"; showIn.id = "showwin";
+  showBox.append(showIn, "Show the search in a Chrome window so I can watch");
+  f.append(label, row, showBox, hint);
   f.onsubmit = async e => {
     e.preventDefault();
     const query = input.value.trim(); if (query.length < 3) return;
     go.disabled = true; go.classList.add("busy");
     try {
-      const job = await post("/research", { query });
+      const job = await post("/research", { query, show: showIn.checked });
       const block = el("div", "research"); f.replaceWith(block);
       track(job.id, block, query, question, box);
     } catch (err) { go.disabled = false; go.classList.remove("busy"); hint.hidden = false; hint.textContent = err.message; }
