@@ -214,7 +214,13 @@ $("pairbtn").onclick = async () => {
     try { $("pairlink").value = location.origin + "#" + (await api("/research/pairing")).token; } catch (e) { $("pairlink").value = e.message; }
   }
 };
-$("paircopy").onclick = async () => { await navigator.clipboard.writeText($("pairlink").value); $("paircopy").lastChild.textContent = "Copied"; setTimeout(() => $("paircopy").lastChild.textContent = "Copy", 1500); };
+$("paircopy").onclick = () => {
+  $("pairlink").select();
+  // execCommand works in the desktop window where navigator.clipboard may be blocked
+  const ok = document.execCommand("copy");
+  $("paircopy").lastChild.textContent = ok ? "Copied" : "Press Ctrl+C";
+  setTimeout(() => $("paircopy").lastChild.textContent = "Copy", 1500);
+};
 refreshLink(); setInterval(refreshLink, 4000);
 
 // ---- asking the contract ----
