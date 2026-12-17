@@ -82,3 +82,12 @@ def test_home_page_served():
     r = client.get("/")
     assert r.status_code == 200
     assert "Clausewise" in r.text
+
+
+def test_extract_keeps_arabic_in_reading_order():
+    pdf = (Path(__file__).parent.parent / "sample-contract.pdf").read_bytes()
+    text = client.post("/extract", content=pdf).json()["text"]
+    # number and punctuation sit where a reader expects them, not shuffled to the line edges
+    assert "من كل شهر" in text
+    assert "يبدأ العقد في 1 كانون الثاني 2026" in text
+    assert "650 دولار" in text
