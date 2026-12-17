@@ -52,6 +52,16 @@ docker build -t clausewise .
 docker run -d --name clausewise --env-file .env -p 8000:8000 --restart unless-stopped clausewise
 ```
 
+## Research with the ChatbotAi extension
+
+When a question needs outside law, the lawyer clicks **Research outside law**, reviews the search query, and Clausewise hands it to the ChatbotAi Chrome extension (`../ChatbotAi/extension`). The extension answers with Gemini + Google Search and returns findings, each with a source link and fetch date. Only the approved query is sent, never the contract.
+
+1. Start Clausewise. Click **Research link** (top right) and copy the link.
+2. In the ChatbotAi side panel: Settings → **Clausewise link** → paste → Save. Keep the panel open.
+3. The status chip turns to *connected*. Research jobs wait up to 3 minutes before failing.
+
+How it works: the extension polls `GET /research/next` with the pairing token (`X-Pairing-Token`); the page creates jobs with `POST /research` and reads `GET /research/{id}`. Set `RESEARCH_TOKEN` in `.env` to keep the same token between runs (otherwise it changes on each start). Jobs live in memory.
+
 ## Desktop app (Windows)
 
 The same app in a native window, no browser or terminal needed. `desktop.py` starts the server on a free local port and opens it in a window (pywebview, using Edge WebView2, which comes with Windows 11). Closing the window stops the server.
