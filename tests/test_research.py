@@ -55,3 +55,11 @@ def test_long_poll_waits_then_returns_nothing():
     assert client.get("/research/next?wait=1", headers=AUTH).status_code == 204
     assert time.time() - start >= 1
     assert client.get("/research/status").json() == {"connected": True}
+
+
+def test_connected_while_a_job_is_being_researched():
+    research.last_poll = 0
+    client.post("/research", json={"query": "some question"})
+    client.get("/research/next", headers=AUTH)  # extension takes the job
+    research.last_poll = 0  # ...and is now too busy to poll
+    assert client.get("/research/status").json() == {"connected": True}
