@@ -4,6 +4,7 @@ The extension can't be called from here, so it polls: the lawyer creates a job,
 the extension takes it, browses, and posts findings back. Jobs live in memory
 (shortcut: lost on restart, fine for one lawyer on one machine; use a DB if shared).
 """
+import asyncio
 import os
 import secrets
 import time
@@ -69,15 +70,21 @@ def create(req: NewJob):
 
 
 @router.get("/next")
-def next_job(response: Response, x_pairing_token: str | None = Header(None)):
+async def next_job(response: Response, wait: int = 0, x_pairing_token: str | None = Header(None)):
+    """Long-poll: hold the request up to `wait` seconds (max 25) until a job is queued."""
     global last_poll
     _need_token(x_pairing_token)
-    last_poll = time.time()
-    for job in jobs.values():
-        if _expire(job)["status"] == "queued":
-            job["status"] = "researching"
-            return job
-    response.status_code = 204
+    deadline = time.time() + min(max(wait, 0), 25)
+    while True:
+        last_poll = time.time()
+        for job in jobs.values():
+            if _expire(job)["status"] == "queued":
+                job["status"] = "researching"
+                return job
+        if time.time() >= deadline:
+            response.status_code = 204
+            return
+        await asyncio.sleep(0.5)
 
 
 @router.post("/{job_id}/result")
