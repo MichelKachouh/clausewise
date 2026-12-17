@@ -25,7 +25,9 @@ base_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else Pat
 load_dotenv(base_dir / ".env")
 
 # Keep the research pairing token between launches, so the extension link stays valid.
-token_file = base_dir / "research_token.txt"
+# In AppData, not next to the exe: rebuilding the exe wipes its folder and would change the token.
+token_file = Path(os.getenv("LOCALAPPDATA", base_dir)) / "Clausewise" / "research_token.txt"
+token_file.parent.mkdir(parents=True, exist_ok=True)
 if not os.getenv("RESEARCH_TOKEN"):
     if not token_file.exists():
         token_file.write_text(secrets.token_urlsafe(12))
