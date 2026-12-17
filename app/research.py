@@ -35,6 +35,10 @@ class Finding(BaseModel):
     fetched: str = ""
 
 
+class Progress(BaseModel):
+    text: str = Field(..., min_length=1, max_length=200)
+
+
 class Result(BaseModel):
     findings: list[Finding] = []
     error: str = ""
@@ -66,7 +70,7 @@ def status():
 @router.post("")
 def create(req: NewJob):
     job = {"id": uuid.uuid4().hex, "query": req.query.strip(), "status": "queued",
-           "findings": [], "error": "", "created": time.time()}
+           "findings": [], "steps": [], "error": "", "created": time.time()}
     jobs[job["id"]] = job
     return job
 
@@ -87,6 +91,17 @@ async def next_job(response: Response, wait: int = 0, x_pairing_token: str | Non
             response.status_code = 204
             return
         await asyncio.sleep(0.5)
+
+
+@router.post("/{job_id}/progress")
+def progress(job_id: str, req: Progress, x_pairing_token: str | None = Header(None)):
+    """The extension reports what it is doing, so the page can show the research live."""
+    _need_token(x_pairing_token)
+    job = jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Unknown job.")
+    job["steps"].append(req.text)
+    return {"ok": True}
 
 
 @router.post("/{job_id}/result")
