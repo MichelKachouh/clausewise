@@ -7,6 +7,8 @@ Close the window and the server stops. No browser, no terminal needed.
 Run from source:   python desktop.py
 Build the .exe:    see build_desktop.ps1
 """
+import os
+import secrets
 import socket
 import sys
 import threading
@@ -22,13 +24,27 @@ from dotenv import load_dotenv
 base_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
 load_dotenv(base_dir / ".env")
 
+# Keep the research pairing token between launches, so the extension link stays valid.
+token_file = base_dir / "research_token.txt"
+if not os.getenv("RESEARCH_TOKEN"):
+    if not token_file.exists():
+        token_file.write_text(secrets.token_urlsafe(12))
+    os.environ["RESEARCH_TOKEN"] = token_file.read_text().strip()
+
 from app.main import app  # noqa: E402  (must come after load_dotenv)
 
 
+PREFERRED_PORT = 47615  # fixed, so the extension link stays the same; falls back if taken
+
+
 def free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    for port in (PREFERRED_PORT, 0):
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return s.getsockname()[1]
 
 
 def main():

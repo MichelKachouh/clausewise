@@ -10,3 +10,4 @@ dist/
 *.spec
 .impeccable/config.local.json
 .impeccable/shots/
+research_token.txt
