@@ -63,3 +63,11 @@ def test_connected_while_a_job_is_being_researched():
     client.get("/research/next", headers=AUTH)  # extension takes the job
     research.last_poll = 0  # ...and is now too busy to poll
     assert client.get("/research/status").json() == {"connected": True}
+
+
+def test_progress_steps_are_kept_in_order():
+    job = client.post("/research", json={"query": "some question"}).json()
+    for text in ("Searching Google", "Reading example.org"):
+        assert client.post(f"/research/{job['id']}/progress", headers=AUTH, json={"text": text}).status_code == 200
+    assert client.get(f"/research/{job['id']}").json()["steps"] == ["Searching Google", "Reading example.org"]
+    assert client.post(f"/research/{job['id']}/progress", json={"text": "x"}).status_code == 401
