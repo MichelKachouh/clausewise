@@ -17,9 +17,11 @@ from pypdf import PdfReader
 
 from app.config import settings
 from app.llm import LLMClient
+from app.research import router as research_router
 
 logger = logging.getLogger("clausewise")
 app = FastAPI(title="Clausewise", version="0.1.0")
+app.include_router(research_router)
 
 
 class AskRequest(BaseModel):
