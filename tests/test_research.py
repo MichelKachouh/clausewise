@@ -71,3 +71,8 @@ def test_progress_steps_are_kept_in_order():
         assert client.post(f"/research/{job['id']}/progress", headers=AUTH, json={"text": text}).status_code == 200
     assert client.get(f"/research/{job['id']}").json()["steps"] == ["Searching Google", "Reading example.org"]
     assert client.post(f"/research/{job['id']}/progress", json={"text": "x"}).status_code == 401
+
+
+def test_show_flag_reaches_the_extension():
+    client.post("/research", json={"query": "some question", "show": True})
+    assert client.get("/research/next", headers=AUTH).json()["show"] is True
