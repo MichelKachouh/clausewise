@@ -4,19 +4,17 @@ Step 1 is the simplest possible baseline: send the WHOLE document plus the
 question to the model. It's slow and expensive on long contracts - on purpose.
 This is "version 1" that every later optimisation gets measured against.
 """
-import io
 import logging
-import unicodedata
 from functools import lru_cache
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
-from pypdf import PdfReader
 
 from app.config import settings
 from app.llm import LLMClient
+from app.pdftext import PdfError, pdf_to_text
 from app.research import router as research_router
 
 logger = logging.getLogger("clausewise")
@@ -74,22 +72,15 @@ async def extract(request: Request):
     if not data or len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=400, detail="Empty or too large file.")
     try:
-        reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted and not reader.decrypt(""):
-            raise HTTPException(status_code=400, detail="This PDF is password-protected.")
-        text = "\n".join((page.extract_text() or "") for page in reader.pages)
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=400, detail="Could not read this file as a PDF.")
-    # NFKC turns Arabic "presentation form" glyphs that PDFs use back into normal letters.
-    text = unicodedata.normalize("NFKC", text).strip()
+        text, pages = pdf_to_text(data)
+    except PdfError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     if not text:
         raise HTTPException(
             status_code=422,
             detail="No text found in this PDF. It may be a scan (pictures of pages).",
         )
-    return {"text": text, "pages": len(reader.pages)}
+    return {"text": text, "pages": pages}
 
 
 @app.post("/ask", response_model=AskResponse)
