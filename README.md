@@ -1,134 +1,130 @@
 # Clausewise
 
-Paste a contract (Arabic or English) or drop in a PDF, ask a question, and get an answer taken only from the contract.
-Built with Python (FastAPI) and the Gemini API. It runs three ways: in a browser, as a Windows desktop app, or in Docker on a Linux server.
+**Ask a contract a question and get an answer that is taken only from that contract, with the clause it came from.**
 
-## How it works
+Paste a contract or drop in a PDF, in Arabic or English, and ask in either language. Clausewise sends the contract and your question to Gemini with one rule: answer only from the text, cite the article, and say *"Not found in the document."* when the answer is not there.
+
+![Clausewise window](assets/screenshot.png)
+
+> **Privacy:** the contract text you submit is sent to Google's Gemini API. Use fictional or public documents only (the samples here are fictional). See [Data note](#data-note).
+
+## Why it is built this way
+
+- **Grounded answers.** The system prompt in `app/llm.py` forbids outside facts, asks for article citations, and checks amendments before answering.
+- **Arabic first.** PDFs are read by word position so right-to-left lines keep their order; the UI supports `dir=auto` for mixed text.
+- **Swappable model.** Only `app/llm.py` talks to Gemini. Model, limits and keys come from environment variables.
+- **Tested without a key.** The test suite uses a fake model, so `pytest` needs no API key and no internet.
+
+## Architecture
 
 ```
-Browser / desktop window ──> FastAPI app ──> Gemini API
-   GET  /          the page
-   POST /extract   PDF in, plain text out (pypdf)
-   POST /ask       contract + question in, answer + time + tokens out
-   GET  /health    {"status": "ok"}
+Browser or desktop window ──> FastAPI (app/main.py) ──> Gemini API (app/llm.py)
+  GET  /         one-page UI
+  POST /extract  PDF or text in, plain text out (PyMuPDF, position-based)
+  POST /ask      contract + question in, answer + latency + token counts out
+  GET  /health   {"status": "ok"}
 ```
 
-- `app/main.py` – the web API and the page
-- `app/llm.py` – the only file that talks to Gemini, and where the system prompt lives (easy to swap models)
-- `app/config.py` – settings from environment variables / `.env`
-- `app/static/index.html` – the one-page UI (paste text, or drag in a PDF / .txt)
-- `tests/test_api.py` – tests with a fake model (no API key, no internet)
-- `Dockerfile` – packages the app for servers
-- `desktop.py`, `build_desktop.ps1`, `assets/` – desktop window, `.exe` build, icon
-- `sample-contract.txt`, `sample-contract.pdf` – a fictional lease (English + Arabic) for testing
+| Path | What it does |
+|---|---|
+| `app/main.py` | HTTP API and the page |
+| `app/llm.py` | The only file that calls Gemini; holds the system prompt |
+| `app/pdftext.py` | PDF text extraction that keeps Arabic in reading order |
+| `app/research.py` | Optional job queue for outside-law research (see below) |
+| `app/config.py` | Settings from environment variables and `.env` |
+| `desktop.py`, `build_desktop.ps1` | Windows desktop window and `.exe` build |
+| `tests/` | API and research tests, with a fake model |
 
-## Setup
+## Quick start
 
-You need a Gemini API key. Copy `.env.example` to `.env` and put the key in it. Never commit `.env` (it is git-ignored).
+You need a Gemini API key.
 
-```powershell
-Copy-Item .env.example .env        # Windows PowerShell  (Linux/macOS: cp .env.example .env)
+**Docker**
+
+```bash
+cp .env.example .env          # then put your key in GEMINI_API_KEY
+docker build -t clausewise .
+docker run -d --name clausewise --env-file .env -p 8000:8000 clausewise
 ```
 
-| Setting | Default | Meaning |
-|---|---|---|
-| `GEMINI_API_KEY` | – | your key (required) |
-| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | model name |
-| `MAX_DOCUMENT_CHARS` | `60000` | longest contract accepted by `/ask` |
-
-## Run locally
+**Local (Python 3.12+)**
 
 ```bash
 pip install -r requirements.txt
+cp .env.example .env          # then put your key in GEMINI_API_KEY
 uvicorn app.main:app --reload --reload-dir app
 ```
 
-Open http://localhost:8000. Run the tests (no key needed) with `pytest`.
+Open http://localhost:8000. On Windows PowerShell use `Copy-Item .env.example .env`.
 
-Or with Docker:
+## Configuration
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | none (required) | Your Gemini API key. Never commit it. |
+| `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Model name |
+| `MAX_DOCUMENT_CHARS` | `60000` | Longest contract accepted by `/ask` |
+| `RESEARCH_TOKEN` | random per start | Optional fixed pairing token for the research link |
+
+## Tests
 
 ```bash
-docker build -t clausewise .
-docker run -d --name clausewise --env-file .env -p 8000:8000 --restart unless-stopped clausewise
+pip install -r requirements.txt
+pytest
 ```
 
-## Research with the ChatbotAi extension
-
-When a question needs outside law, the lawyer clicks **Research outside law**, reviews the search query, and Clausewise hands it to the ChatbotAi Chrome extension (`../ChatbotAi/extension`). The extension answers with Gemini + Google Search and returns findings, each with a source link and fetch date. Only the approved query is sent, never the contract.
-
-1. Start Clausewise. Click **Research link** (top right) and copy the link.
-2. In the ChatbotAi side panel: Settings → **Clausewise link** → paste → Save. Keep the panel open.
-3. The status chip turns to *connected*. Research jobs wait up to 3 minutes before failing.
-
-How it works: the extension polls `GET /research/next` with the pairing token (`X-Pairing-Token`); the page creates jobs with `POST /research` and reads `GET /research/{id}`. Set `RESEARCH_TOKEN` in `.env` to keep the same token between runs (otherwise it changes on each start). Jobs live in memory.
+19 tests cover the API, PDF extraction (including Arabic reading order) and the research queue. No key or network is needed.
 
 ## Desktop app (Windows)
 
-The same app in a native window, no browser or terminal needed. `desktop.py` starts the server on a free local port and opens it in a window (pywebview, using Edge WebView2, which comes with Windows 11). Closing the window stops the server.
-
-Run from source:
+`desktop.py` starts the server on a free local port and opens it in a native window (pywebview, using Edge WebView2).
 
 ```powershell
 pip install -r requirements.txt pywebview
 python desktop.py
 ```
 
-Build a standalone `.exe` (uses `assets/icon.ico`):
+To build `dist\Clausewise\Clausewise.exe`: `pip install pywebview pyinstaller`, then `.\build_desktop.ps1`. The script copies `.env` next to the exe. **Do not share `dist\`: it contains your `.env` and API key.**
 
-```powershell
-pip install pywebview pyinstaller
-.\build_desktop.ps1        # close Clausewise.exe first; the script copies .env next to the exe
-dist\Clausewise\Clausewise.exe
+## Deploy on a Linux server
+
+```bash
+curl -fsSL https://get.docker.com | sh
+git clone https://github.com/MichelKachouh/clausewise.git && cd clausewise
+cp .env.example .env && nano .env      # add your key; never commit this file
+docker build -t clausewise .
+docker run -d --name clausewise --env-file .env -p 80:8000 --restart unless-stopped clausewise
 ```
 
-Notes:
-- Keep the whole `dist\Clausewise\` folder together; the `.exe` needs the files beside it.
-- `.env` must sit next to `Clausewise.exe`. If the key is missing, the window shows "GEMINI_API_KEY is not set".
-- `build/`, `dist/` and `*.spec` are git-ignored. **Do not send `dist\` to anyone: it contains your API key.** To share the app, share the source and let them add their own `.env`.
-- The build wipes `dist\`, so always re-run `build_desktop.ps1` instead of editing files in it.
-- If Windows still shows an old icon, that is its icon cache; unpin and re-pin the shortcut.
+Put HTTPS in front of it before sharing a link. The app has no login.
 
-## Loading a contract from a file
+## Loading a contract
 
-Drag a PDF or `.txt` file onto the window (or press **Choose file…**) and the text fills the contract box. Then type a question.
+Drop a PDF or `.txt` file on the window, or use **Choose file**.
 
-- `POST /extract` reads the PDF on the server with `pypdf`. Limit: 20 MB.
-- Text PDFs only. A scanned PDF (pictures of pages) has no text and the app says so. OCR is not included.
-- Arabic PDFs store letters as presentation glyphs, so the text is normalised (NFKC) after reading. Facts were answered correctly in tests, but word order inside Arabic lines can come out slightly scrambled.
+- Text PDFs only. A scanned PDF (pictures of pages) has no text, and the app says so. OCR is not included.
+- Upload limit: 20 MB.
+- Arabic PDFs can come out with slightly scrambled word order inside a line; the facts are what matter for answers, but check quotes against the original.
+
+## Optional: outside-law research
+
+When a question needs outside law, the user clicks **Research outside law**, reviews the search query, and Clausewise hands only that approved query to a companion Chrome extension (ChatbotAi, not included in this repo). The extension returns findings with source links and fetch dates. The contract is never sent to web search. Without the extension, the research button shows as not connected and everything else works.
 
 ## Troubleshooting
 
-- **`/ask` fails with `404 NOT_FOUND ... model ... is no longer available`**: Google retires models. Set `GEMINI_MODEL` in `.env` to a current one. List the models your key can use:
+- **`404 ... model ... is no longer available`**: Google retires models. Set `GEMINI_MODEL` to a current one. List the models your key can use:
   ```python
   from google import genai
   for m in genai.Client(api_key="YOUR_KEY").models.list():
       print(m.name)
   ```
-- **The page shows `Error: ...`**: the message is the real cause (the server returns it as JSON with status 502, and also logs it in the terminal).
-- **`uvicorn --reload` keeps restarting**: add `--reload-dir app`, otherwise it watches `dist\` (thousands of files).
-- **Port 8000 already in use**: an old server is still running. Stop it, or use `--port 8001`.
-
-## Deploy on a Linux server (Ubuntu)
-
-```bash
-# 1. Install Docker
-curl -fsSL https://get.docker.com | sh
-
-# 2. Get the code (the repo is private: use a GitHub token or deploy key)
-git clone https://github.com/MichelKachouh/clausewise.git && cd clausewise
-
-# 3. Add the key (never commit this file)
-cp .env.example .env && nano .env
-
-# 4. Build and run
-docker build -t clausewise .
-docker run -d --name clausewise --env-file .env -p 80:8000 --restart unless-stopped clausewise
-```
-
-The app is now at `http://SERVER-IP`.
-
-To update after pushing new code: `git pull && docker build -t clausewise . && docker rm -f clausewise`, then run step 4's `docker run` again.
+- **The page shows `Error: ...`**: the message is the real cause; it is also logged in the terminal.
+- **Port 8000 in use**: stop the old server or use `--port 8001`.
 
 ## Data note
 
-The contract text you paste or drop in is sent to Google's Gemini API. The free tier may use requests to improve Google's products, so use only fictional or public contracts (like the samples here), never confidential documents.
+Text you paste or upload is sent to Google's Gemini API to produce each answer. Google's terms for the free tier may allow requests to be used to improve its products. Use only fictional or public documents, never confidential client material, unless you have a paid API agreement that covers it.
+
+## License
+
+[MIT](LICENSE)
